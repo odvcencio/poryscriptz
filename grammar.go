@@ -14,7 +14,24 @@ var ExportGrammarJSON = gg.ExportGrammarJSON
 var GenerateLanguageAndBlob = gg.GenerateLanguageAndBlob
 
 func PoryscriptZGrammar() *Grammar {
-	return gg.ExtendGrammar("poryscriptz", gg.GoGrammar(), func(g *Grammar) {
+	return gg.ExtendGrammar("poryscriptz", gg.GoCoreGrammar(), func(g *Grammar) {
+		// poryscriptZ uses var(...) as a builtin call expression, so allow "var"
+		// as an identifier in expression contexts rather than reserving it globally.
+		for i := range g.ReservedWordSets {
+			filtered := g.ReservedWordSets[i].Rules[:0]
+			for _, w := range g.ReservedWordSets[i].Rules {
+				if w != nil && w.Value == "var" {
+					continue
+				}
+				filtered = append(filtered, w)
+			}
+			g.ReservedWordSets[i].Rules = filtered
+		}
+		// Keep call-shaped goto(_Label) parsing as goto_statement so the resolver
+		// reports the explicit unsupported-statement diagnostic at its source line.
+		if g.Rules["goto_statement"] != nil {
+			gg.AppendChoice(g, "goto_statement", gg.Seq(gg.Str("goto"), gg.Str("("), gg.Alias(gg.Sym("identifier"), "label_name", true), gg.Str(")")))
+		}
 		// `script` is a hard keyword ONLY at top-level-declaration scope; the GLR
 		// conflict registered below lets it fall through to `identifier` in statements
 		// and expressions. (Latent collision only for a top-level `func script()`,
